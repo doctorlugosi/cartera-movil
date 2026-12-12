@@ -26,9 +26,10 @@ LOS SEMÁFOROS, con medio euro de tolerancia para que un céntimo de redondeo no
 
 EL MES EN CURSO, PROVISIONAL (12-12-2026, lo pidió Jose). Sale en el selector con el borde
 discontinuo y, al elegirlo, una franja dice hasta qué día llegan los datos. Sus cifras van
-atenuadas y en cursiva, las barras rayadas y los iconos con el trazo discontinuo. Solo se juzgan
-el gasto (frente a lo esperado de esos días) y el patrimonio (frente al objetivo de hoy): la
-nómina llega a final de mes, así que ahorro e ingresos se juzgan al cerrar. «Lo que va de año»
+atenuadas y en cursiva, las barras rayadas y los iconos con el trazo discontinuo. Lo esperado es
+el del mes entero, sin prorratear (Jose: «prefiero el objetivo total y compararme con él»). Solo
+se juzgan el gasto (se marca si ya pasa el del mes) y el patrimonio (frente al objetivo de hoy):
+la nómina llega a final de mes, así que ahorro e ingresos se juzgan al cerrar. «Lo que va de año»
 sigue sumando solo meses cerrados. Lo marca la columna «Estado» de SEGUIMIENTO.
 
 LO FISCAL va al final, en una pestaña que se despliega (decisión suya, 23-11-2026): el IRPF del
@@ -520,9 +521,10 @@ def mostrar():
         else:
             tramo = "sin extracto del banco todavía"
         h += (f"<div class='pl-provis'><b>Provisional</b> · {tramo}<small>Se cierra con la foto de "
-              f"fin de mes. El gasto, frente a lo esperado de esos días, y el patrimonio, frente "
-              f"al objetivo de hoy; ahorro e ingresos se juzgan al cerrar, porque la nómina llega "
-              f"a final de mes. El año suma solo los meses cerrados.</small></div>")
+              f"fin de mes. El objetivo es el del mes entero: el gasto se marca si ya lo pasa y el "
+              f"patrimonio va frente al objetivo de hoy; ahorro e ingresos se juzgan al cerrar, "
+              f"porque la nómina llega a final de mes. El año suma solo los meses cerrados."
+              f"</small></div>")
     h += (f"<div class='pl-h2'>Ahorro, gastos e ingresos"
           f"<small>{MES_L[int(sel[5:7]) - 1]}{' (provisional)' if pv is not None else ''} "
           f"y lo que va de año</small></div>")
