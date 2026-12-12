@@ -24,6 +24,13 @@ LOS SEMÁFOROS, con medio euro de tolerancia para que un céntimo de redondeo no
   un círculo verde, un triángulo de aviso ámbar, una ✗ en un círculo rojo y un reloj gris si está
   pendiente.
 
+EL MES EN CURSO, PROVISIONAL (12-12-2026, lo pidió Jose). Sale en el selector con el borde
+discontinuo y, al elegirlo, una franja dice hasta qué día llegan los datos. Sus cifras van
+atenuadas y en cursiva, las barras rayadas y los iconos con el trazo discontinuo. Solo se juzgan
+el gasto (frente a lo esperado de esos días) y el patrimonio (frente al objetivo de hoy): la
+nómina llega a final de mes, así que ahorro e ingresos se juzgan al cerrar. «Lo que va de año»
+sigue sumando solo meses cerrados. Lo marca la columna «Estado» de SEGUIMIENTO.
+
 LO FISCAL va al final, en una pestaña que se despliega (decisión suya, 23-11-2026): el IRPF del
 ahorro que toca pagar y qué pérdidas latentes se pueden realizar para bajarlo, por pilar. Los
 datos son los de la hoja FISCAL del plan (que salen de la cadena de KUBER); lo único de aquí es
@@ -101,6 +108,13 @@ CSS = """<style>
 .pl-barra{height:16px;border:2px solid #EAECEF;border-radius:8px;overflow:hidden;margin:14px 0 6px}
 .pl-barra b{display:block;height:100%;background:#F0B90B}
 .pl-pie2{display:flex;justify-content:space-between;font-size:13px;color:#EAECEF}
+.pl-provis{border:1px dashed #848E9C;border-radius:10px;padding:8px 10px;margin:0 0 10px;
+  font-size:12px;color:#C7CBD1;line-height:1.4}
+.pl-provis b{color:#EAECEF}
+.pl-provis small{display:block;color:#848E9C;font-size:11px;margin-top:3px}
+.pl-prov .pl-nums{font-style:italic;color:#848E9C}
+.pl-pv.pl-prov{color:#C7CBD1;font-style:italic}
+.pl-barra.pl-prov b{background:repeating-linear-gradient(45deg,#F0B90B 0 6px,rgba(240,185,11,.3) 6px 11px)}
 .pl-aviso{background:#1E2329;border-radius:12px;padding:14px;font-size:13px;color:#C7CBD1;line-height:1.45}
 div[class*="st-key-plan_meses"] div[role="radiogroup"]{display:grid !important;width:100% !important;
   grid-template-columns:repeat(6,minmax(0,1fr));gap:6px !important}
@@ -192,12 +206,14 @@ _ICONOS = {
 }
 
 
-def _icono(color):
-    """✓ si cumple, triángulo si falla por poco, ✗ si no cumple y un reloj si está pendiente."""
+def _icono(color, provisional=False):
+    """✓ si cumple, triángulo si falla por poco, ✗ si no cumple y un reloj si está pendiente.
+    En el mes en curso (provisional), con el trazo discontinuo: no es definitivo."""
     trazo, dibujo = _ICONOS.get(color, _ICONOS[GRIS_DESACTIVADO])
+    rayas = " stroke-dasharray='3 2.4'" if provisional else ""
     return (f"<svg class='pl-ic' viewBox='0 0 24 24' width='16' height='16' fill='none' "
-            f"stroke='{trazo}' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'>"
-            f"{dibujo}</svg>")
+            f"stroke='{trazo}' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'"
+            f"{rayas}>{dibujo}</svg>")
 
 
 def _sem(o, r, mas, margen):
@@ -277,21 +293,27 @@ def _barra(o, r, color):
     return h + "</div>"
 
 
-def _aspecto(nombre, mas, etq_mes, mes, ano, margen):
-    """Una tarjeta: el mes y lo que va de año, cada uno frente a su objetivo."""
-    c_mes, c_ano = _sem(mes[0], mes[1], mas, margen), _sem(ano[0], ano[1], mas, margen)
+def _aspecto(nombre, mas, etq_mes, mes, ano, margen, prov=False, juzgar=True):
+    """Una tarjeta: el mes y lo que va de año, cada uno frente a su objetivo. `prov`: el mes es
+    el provisional (en curso); `juzgar`: si se le pone semáforo (en el provisional, solo el gasto)."""
+    c_mes = _sem(mes[0], mes[1], mas, margen) if juzgar else GRIS_DESACTIVADO
+    c_ano = _sem(ano[0], ano[1], mas, margen)
 
-    def linea(etq, par, color):
+    def linea(etq, par, color, provis=False):
         o, r = par
-        return (f"<div class='pl-lin'><span class='pl-q'>{etq}</span>{_barra(o, r, color)}"
+        fondo = (f"repeating-linear-gradient(45deg,{color} 0 5px,rgba(0,0,0,0) 5px 9px)"
+                 if provis else color)
+        dif = _diferencia(o, r, mas) if juzgar or not provis else 'se juzga al cerrar'
+        return (f"<div class='pl-lin{' pl-prov' if provis else ''}'><span class='pl-q'>{etq}</span>"
+                f"{_barra(o, r, fondo)}"
                 f"<div class='pl-nums'><span>{_eur(r)} "
                 f"<span class='pl-gris'>· objetivo {_eur(o)}</span></span>"
-                f"<span style='color:{color};font-weight:700'>{_diferencia(o, r, mas)}"
+                f"<span style='color:{color};font-weight:700'>{dif}"
                 f"</span></div></div>")
 
     return (f"<div class='pl-caja'><div class='pl-cab'><b>{nombre}</b>"
-            f"<span><span>mes{_icono(c_mes)}</span><span>año{_icono(c_ano)}</span></span></div>"
-            + linea(etq_mes, mes, c_mes) + linea('Año', ano, c_ano) + "</div>")
+            f"<span><span>mes{_icono(c_mes, prov)}</span><span>año{_icono(c_ano)}</span></span></div>"
+            + linea(etq_mes, mes, c_mes, prov) + linea('Año', ano, c_ano) + "</div>")
 
 
 def _patrimonio(m, obj_fin):
@@ -302,11 +324,16 @@ def _patrimonio(m, obj_fin):
     El punto junto al mes es el semáforo del PANEL del plan (ver arriba)."""
     mes_l = MES_L[int(m['mes'][5:7]) - 1]
     o, r = m['patrimonio']
+    pv = m.get('provisional')
     h = "<div class='pl-h2'>Patrimonio invertido</div><div class='pl-caja'>"
     if r is None:
         return h + f"<div class='pl-o'>Sin dato de patrimonio en {mes_l}.</div></div>"
     punto = ''
-    if o is not None:
+    if o is not None and pv is not None:
+        # el de hoy frente al objetivo de hoy; el ahorro del mes aún no se sabe, así que si va
+        # por detrás es aviso, no rojo
+        punto = _icono(VERDE if r >= o - TOLERANCIA else AMARILLO, True)
+    elif o is not None:
         ao, ar = m['ahorro']
         if r >= o - TOLERANCIA:
             punto = _icono(VERDE)
@@ -316,15 +343,19 @@ def _patrimonio(m, obj_fin):
             punto = _icono(GRIS_DESACTIVADO)    # detrás, con el mes aún sin cerrar
         else:
             punto = _icono(ROJO)                # detrás, y el ahorro tampoco llega
-    h += (f"<div class='pl-pt'><div><div class='pl-pl'>{mes_l.capitalize()}{punto}</div>"
-          f"<div class='pl-pv'>{_eur(r)}</div>"
+    cp = ' pl-prov' if pv is not None else ''
+    etq = mes_l.capitalize()
+    if pv is not None and pv.get('fecha_patrimonio'):
+        etq += f" · a {_fecha(pv['fecha_patrimonio']):%d-%m}"
+    h += (f"<div class='pl-pt'><div><div class='pl-pl'>{etq}{punto}</div>"
+          f"<div class='pl-pv{cp}'>{_eur(r)}</div>"
           f"<div class='pl-po'>{'Objetivo ' + _eur(o) if o is not None else 'Sin objetivo'}</div></div>"
-          f"<div><div class='pl-pl'>Anual</div><div class='pl-pv'>{_eur(r)}</div>"
+          f"<div><div class='pl-pl'>Anual</div><div class='pl-pv{cp}'>{_eur(r)}</div>"
           f"<div class='pl-po'>{'Objetivo ' + _eur(obj_fin) if obj_fin else 'Sin objetivo'}</div>"
           f"</div></div>")
     if obj_fin:
         av = r / obj_fin
-        h += (f"<div class='pl-barra'><b style='width:{min(av, 1) * 100:.1f}%'></b></div>"
+        h += (f"<div class='pl-barra{cp}'><b style='width:{min(av, 1) * 100:.1f}%'></b></div>"
               f"<div class='pl-pie2'><span>{_pct(av, 1)}</span>"
               f"<span>Falta <b>{_eur(max(0.0, obj_fin - r))}</b></span></div>")
     return h + "</div>"
@@ -460,6 +491,13 @@ def mostrar():
     if not any(m['mes'].startswith(ano) for m in con_dato):
         ano = con_dato[-1]['mes'][:4]
     opciones = [m['mes'] for m in con_dato if m['mes'].startswith(ano)]
+    # el mes en curso, provisional: borde discontinuo y en cursiva en el selector
+    i_prov = next((i for i, k in enumerate(opciones)
+                   if next(x for x in meses if x['mes'] == k).get('provisional') is not None), None)
+    if i_prov is not None:
+        st.markdown("<style>div[class*='st-key-plan_meses'] div[role='radiogroup'] > "
+                    f"label:nth-child({i_prov + 1}){{outline:1px dashed #848E9C;outline-offset:2px;"
+                    "border-radius:6px;font-style:italic}</style>", unsafe_allow_html=True)
     with st.container(key="plan_meses"):
         sel = st.radio("Mes", opciones, index=len(opciones) - 1, horizontal=True,
                        format_func=lambda k: MES_C[int(k[5:7]) - 1],
@@ -473,12 +511,31 @@ def mostrar():
             else None
 
     etq_mes = MES_C[int(sel[5:7]) - 1].capitalize()
-    h = (f"<div class='pl-h2'>Ahorro, gastos e ingresos"
-         f"<small>{MES_L[int(sel[5:7]) - 1]} y lo que va de año</small></div>")
+    pv = m.get('provisional')
+    h = ''
+    if pv is not None:
+        if pv.get('hasta'):
+            tramo = (f"datos a {_fecha(pv['hasta']):%d-%m} · {pv['dias']} de {pv['dias_mes']} "
+                     f"días")
+        else:
+            tramo = "sin extracto del banco todavía"
+        h += (f"<div class='pl-provis'><b>Provisional</b> · {tramo}<small>Se cierra con la foto de "
+              f"fin de mes. El gasto, frente a lo esperado de esos días, y el patrimonio, frente "
+              f"al objetivo de hoy; ahorro e ingresos se juzgan al cerrar, porque la nómina llega "
+              f"a final de mes. El año suma solo los meses cerrados.</small></div>")
+    h += (f"<div class='pl-h2'>Ahorro, gastos e ingresos"
+          f"<small>{MES_L[int(sel[5:7]) - 1]}{' (provisional)' if pv is not None else ''} "
+          f"y lo que va de año</small></div>")
     for clave, nombre, mas in ASPECTOS:
-        h += _aspecto(nombre, mas, etq_mes, m[clave], [suma(clave, 0), suma(clave, 1)], margen)
+        h += _aspecto(nombre, mas, etq_mes, m[clave], [suma(clave, 0), suma(clave, 1)], margen,
+                      prov=pv is not None, juzgar=pv is None or clave == 'gasto')
     h += "<div class='pl-nota'>Barra: lo real. Raya blanca: el objetivo.</div>"
-    obj_fin = next((x['patrimonio'][0] for x in meses if x['mes'] == f"{ano}-12"), None)
+    dic = next((x for x in meses if x['mes'] == f"{ano}-12"), None)
+    obj_fin = dic['patrimonio'][0] if dic else None
+    # diciembre provisional trae el objetivo del día del dato; el del año es el «Fin de» de la
+    # senda de referencia (objetivo_fin_ano de plan_panel.json), el que daba antes esa fila
+    if dic and dic.get('provisional') is not None:
+        obj_fin = (d.get('objetivo_fin_ano') or {}).get(ano, obj_fin)
     h += _patrimonio(m, obj_fin)
     st.markdown(h, unsafe_allow_html=True)
     _seccion_fiscal(d.get('fiscal'))
