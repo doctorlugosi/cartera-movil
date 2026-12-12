@@ -28,7 +28,7 @@ EL MES EN CURSO, PROVISIONAL (12-12-2026, lo pidió Jose). Sale en el selector c
 discontinuo y, al elegirlo, una franja dice hasta qué día llegan los datos. Sus cifras van
 atenuadas y en cursiva, las barras rayadas y los iconos con el trazo discontinuo. Lo esperado es
 el del mes entero, sin prorratear (Jose: «prefiero el objetivo total y compararme con él»). Solo
-se juzgan el gasto (se marca si ya pasa el del mes) y el patrimonio (frente al objetivo de hoy):
+se juzgan el gasto (se marca si ya pasa el del mes) y el patrimonio (frente al de fin de mes):
 la nómina llega a final de mes, así que ahorro e ingresos se juzgan al cerrar. «Lo que va de año»
 sigue sumando solo meses cerrados. Lo marca la columna «Estado» de SEGUIMIENTO.
 
@@ -65,9 +65,10 @@ MES_C = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', '
 MES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
          'septiembre', 'octubre', 'noviembre', 'diciembre']
 
-# (clave en el JSON, nombre, más es mejor)
-ASPECTOS = (('ahorro', 'Ahorro', True), ('gasto', 'Gastos', False),
-            ('ingresos', 'Ingresos', True))
+# (clave en el JSON, nombre, más es mejor). En este orden salen las tarjetas: ingresos, gastos
+# y ahorro, lo que entra, lo que sale y lo que queda (lo pidió Jose el 12-12-2026).
+ASPECTOS = (('ingresos', 'Ingresos', True), ('gasto', 'Gastos', False),
+            ('ahorro', 'Ahorro', True))
 
 CSS = """<style>
 .pl-tit{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin:2px 0 12px}
@@ -331,8 +332,8 @@ def _patrimonio(m, obj_fin):
         return h + f"<div class='pl-o'>Sin dato de patrimonio en {mes_l}.</div></div>"
     punto = ''
     if o is not None and pv is not None:
-        # el de hoy frente al objetivo de hoy; el ahorro del mes aún no se sabe, así que si va
-        # por detrás es aviso, no rojo
+        # el de hoy frente al objetivo de fin de mes (sin interpolar: los ingresos llegan a
+        # golpes); el ahorro del mes aún no se sabe, así que si va por detrás es aviso, no rojo
         punto = _icono(VERDE if r >= o - TOLERANCIA else AMARILLO, True)
     elif o is not None:
         ao, ar = m['ahorro']
@@ -522,22 +523,17 @@ def mostrar():
             tramo = "sin extracto del banco todavía"
         h += (f"<div class='pl-provis'><b>Provisional</b> · {tramo}<small>Se cierra con la foto de "
               f"fin de mes. El objetivo es el del mes entero: el gasto se marca si ya lo pasa y el "
-              f"patrimonio va frente al objetivo de hoy; ahorro e ingresos se juzgan al cerrar, "
+              f"patrimonio va frente al de fin de mes; ahorro e ingresos se juzgan al cerrar, "
               f"porque la nómina llega a final de mes. El año suma solo los meses cerrados."
               f"</small></div>")
-    h += (f"<div class='pl-h2'>Ahorro, gastos e ingresos"
+    h += (f"<div class='pl-h2'>Ingresos, gastos y ahorro"
           f"<small>{MES_L[int(sel[5:7]) - 1]}{' (provisional)' if pv is not None else ''} "
           f"y lo que va de año</small></div>")
     for clave, nombre, mas in ASPECTOS:
         h += _aspecto(nombre, mas, etq_mes, m[clave], [suma(clave, 0), suma(clave, 1)], margen,
                       prov=pv is not None, juzgar=pv is None or clave == 'gasto')
     h += "<div class='pl-nota'>Barra: lo real. Raya blanca: el objetivo.</div>"
-    dic = next((x for x in meses if x['mes'] == f"{ano}-12"), None)
-    obj_fin = dic['patrimonio'][0] if dic else None
-    # diciembre provisional trae el objetivo del día del dato; el del año es el «Fin de» de la
-    # senda de referencia (objetivo_fin_ano de plan_panel.json), el que daba antes esa fila
-    if dic and dic.get('provisional') is not None:
-        obj_fin = (d.get('objetivo_fin_ano') or {}).get(ano, obj_fin)
+    obj_fin = next((x['patrimonio'][0] for x in meses if x['mes'] == f"{ano}-12"), None)
     h += _patrimonio(m, obj_fin)
     st.markdown(h, unsafe_allow_html=True)
     _seccion_fiscal(d.get('fiscal'))
