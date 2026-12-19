@@ -20,51 +20,67 @@ from utilidades import formato_eur, rango_y_grafico
 from componentes import fila_clicable
 
 
+# LOS BLOQUES DEL PLAN (19-12-2026, lo pidio Jose: «KUBER debe mostrar lo mismo» que las
+# hojas REPARTO y PROXIMO EURO del Plan). El donut y las barras salen de
+# consultas.reparto_plan(), con la misma regla que el Plan: sin inmuebles (no salen en esta
+# pestana, decision suya: solo en Patrimonio), el plan de pensiones repartido por lo que lleva
+# dentro y la renta fija ligada a la inflacion aparte. Cada barra abre el detalle de su bloque,
+# que suma lo mismo que ella. Las claves de pantalla son las de los pilares de antes, para no
+# tocar los paneles; RF_LIGADOS es la nueva. Hasta ese dia la pestana contaba por pilares y
+# por la etiqueta de cada activo, y daba 71 % de bolsa donde el Plan dice 68,6 %.
+CLAVE_DE_BLOQUE = {
+    'rv':     'RENTA_VARIABLE',
+    'link':   'RF_LIGADOS',
+    'rf':     'RENTA_FIJA',
+    'oro':    'MATERIAS_PRIMAS',
+    'liq':    'LIQUIDEZ',
+    'cripto': 'CRIPTOACTIVOS',
+    'alt':    'INVERSIONES_ALTERNATIVAS',
+}
+BLOQUE_DE_CLAVE = {v: k for k, v in CLAVE_DE_BLOQUE.items()}
+
 ETIQUETAS = {
     'RENTA_VARIABLE':           'R. var.',
+    'RF_LIGADOS':               'Ligados',
+    'RENTA_FIJA':               'R. fija',
+    'MATERIAS_PRIMAS':          'Oro y plata',
     'LIQUIDEZ':                 'Liquidez',
-    'MATERIAS_PRIMAS':          'M. prim.',
     'CRIPTOACTIVOS':            'Cripto',
     'INVERSIONES_ALTERNATIVAS': 'Inv. alt.',
-    'RENTA_FIJA':               'R. fija',
-    'INMOBILIARIO':             'Inmobil.',
-    'NEGOCIOS':                 'Negocios',
 }
 
 COLORES = {
     'RENTA_VARIABLE':           '#FFD54A',
-    'LIQUIDEZ':                 '#848E9C',
+    'RF_LIGADOS':               '#A67C52',
+    'RENTA_FIJA':               '#8B6914',
     'MATERIAS_PRIMAS':          '#F0B90B',
+    'LIQUIDEZ':                 '#848E9C',
     'CRIPTOACTIVOS':            '#D4921A',
     'INVERSIONES_ALTERNATIVAS': '#B8860B',
-    'RENTA_FIJA':               '#8B6914',
-    'INMOBILIARIO':             '#A67C52',
-    'NEGOCIOS':                 '#6E4506',
 }
 
-ORDEN = ['RENTA_VARIABLE', 'LIQUIDEZ', 'MATERIAS_PRIMAS', 'CRIPTOACTIVOS',
-         'INVERSIONES_ALTERNATIVAS', 'RENTA_FIJA', 'INMOBILIARIO', 'NEGOCIOS']
+# el orden de los bloques del Plan, para los que esten a cero (al final)
+ORDEN = [CLAVE_DE_BLOQUE[b] for b in consultas.BLOQUES_PLAN]
 
 ICONOS_PILAR = {
     'RENTA_VARIABLE':           'candlestick_chart',
-    'LIQUIDEZ':                 'payments',
+    'RF_LIGADOS':               'trending_up',
+    'RENTA_FIJA':               'account_balance',
     'MATERIAS_PRIMAS':          'diamond',
+    'LIQUIDEZ':                 'payments',
     'CRIPTOACTIVOS':            'currency_bitcoin',
     'INVERSIONES_ALTERNATIVAS': 'business_center',
-    'RENTA_FIJA':               'account_balance',
-    'INMOBILIARIO':             'home_work',
-    'NEGOCIOS':                 'storefront',
 }
 
+# los nombres de los bloques en el Plan
 NOMBRES_COMPLETOS = {
     'RENTA_VARIABLE':           'Renta Variable',
+    'RF_LIGADOS':               'Ligados a Inflaci&oacute;n',
+    'RENTA_FIJA':               'Renta Fija Nominal',
+    'MATERIAS_PRIMAS':          'Oro y Plata',
     'LIQUIDEZ':                 'Liquidez',
-    'MATERIAS_PRIMAS':          'Materias Primas',
     'CRIPTOACTIVOS':            'Criptoactivos',
-    'INVERSIONES_ALTERNATIVAS': 'Inversiones Alternativas',
-    'RENTA_FIJA':               'Renta Fija',
-    'INMOBILIARIO':             'Inmobiliario',
-    'NEGOCIOS':                 'Negocios',
+    'INVERSIONES_ALTERNATIVAS': 'Pr&eacute;stamos y Alternativos',
 }
 
 TITULO_AMARILLO = '#F0B90B'
@@ -557,16 +573,16 @@ def panel_inv_alternativas(detalle):
         ('Tipo', 'width:130px;', 'center'),
         ('Valor', 'width:90px;', 'right'),
     ]), unsafe_allow_html=True)
-    # El % de cada activo sobre el total del pilar viene precalculado en metricas.
-    met_alt = consultas.inv_alt_metricas()
+    # El % de cada activo, sobre el total del bloque que se ve aqui, con la parte del plan de
+    # pensiones (19-12-2026). Hasta entonces venia precalculado en metricas, sobre el pilar.
+    total_bloque = sum(r[-2] for r in detalle)
     for row in detalle:
         nombre, broker, divisa, composicion, sector, geografia, vehiculo, ticker, *_, activo_id, valor, cantidad = row
         nombre_corto = nombre.replace(f"{broker} - ", "")
         tipo = (composicion or sector or 'N/D').capitalize()
-        m = met_alt.get(activo_id)
         pct_txt = (f" <span style='color:#F0B90B;font-size:12px;font-weight:600;'>"
-                   f"{m['pct']:.1f}%</span>"
-                   if m and m['pct'] is not None else '')
+                   f"{valor / total_bloque * 100:.1f}%</span>"
+                   if total_bloque else '')
         html = (
             f"<div style='display:flex;justify-content:space-between;"
             f"padding:5px 0;border-bottom:1px solid #1E2329;'>"
@@ -576,54 +592,13 @@ def panel_inv_alternativas(detalle):
             f"<span style='color:#EAECEF;font-size:14px;font-weight:600;width:90px;"
             f"text-align:right;'>{formato_eur(valor)} &#8364;</span></div>"
         )
-        if fila_clicable(html, key=f"inv_alt_{activo_id}"):
+        # la parte alternativa del plan de pensiones (consultas.detalle_bloque) no es una
+        # plataforma: se lista, pero no abre ficha
+        if composicion == 'PENSIONES':
+            st.markdown(html, unsafe_allow_html=True)
+        elif fila_clicable(html, key=f"inv_alt_{activo_id}"):
             st.session_state.inv_alt_activo_sel = activo_id
             st.rerun()
-
-
-def panel_negocios(detalle):
-    st.markdown(encabezado_columnas([
-        ('Activo', 'flex:1;', 'left'),
-        ('Sector', 'width:100px;', 'center'),
-        ('Valor', 'width:90px;', 'right'),
-    ]), unsafe_allow_html=True)
-    for row in detalle:
-        nombre, broker, divisa, composicion, sector, geografia, vehiculo, ticker, *_, valor, cantidad = row
-        nombre_corto = nombre.replace(f"{broker} - ", "")
-        st.markdown(
-            f"<div style='display:flex;justify-content:space-between;"
-            f"padding:5px 0;border-bottom:1px solid #1E2329;'>"
-            f"<span style='color:#EAECEF;font-size:14px;flex:1;'>{nombre_corto}</span>"
-            f"<span style='color:#848E9C;font-size:14px;width:100px;text-align:center;'>"
-            f"{sector or 'N/D'}</span>"
-            f"<span style='color:#EAECEF;font-size:14px;font-weight:600;width:90px;"
-            f"text-align:right;'>{formato_eur(valor)} &#8364;</span></div>",
-            unsafe_allow_html=True
-        )
-
-
-def panel_inmobiliario(detalle):
-    st.markdown(encabezado_columnas([
-        ('Municipio', 'flex:1;', 'left'),
-        ('Destino', 'width:110px;', 'center'),
-        ('Valor', 'width:90px;', 'right'),
-    ]), unsafe_allow_html=True)
-    for row in detalle:
-        (nombre, broker, divisa, composicion, sector, geografia, vehiculo, ticker,
-         municipio, destino, porcentaje, activo_id, valor, cantidad) = row
-        destino_txt = destino or 'N/D'
-        if porcentaje and porcentaje < 100:
-            destino_txt += f" &middot; {porcentaje:.0f}%"
-        st.markdown(
-            f"<div style='display:flex;justify-content:space-between;"
-            f"padding:5px 0;border-bottom:1px solid #1E2329;'>"
-            f"<span style='color:#EAECEF;font-size:14px;flex:1;'>{municipio or 'N/D'}</span>"
-            f"<span style='color:#848E9C;font-size:14px;width:110px;text-align:center;'>"
-            f"{destino_txt}</span>"
-            f"<span style='color:#EAECEF;font-size:14px;font-weight:600;width:90px;"
-            f"text-align:right;'>{formato_eur(valor)} &#8364;</span></div>",
-            unsafe_allow_html=True
-        )
 
 
 ESTRATEGIA_LABEL = {
@@ -965,6 +940,16 @@ def _rv_lista_vehiculo_vista(vehiculo):
                'CHF': 'CHF', 'DKK': 'kr', 'NOK': 'kr', 'SEK': 'kr', 'PLN': 'z&#322;'}
     ETIQ_EXP = {'Regiones': 'Regiones', 'Tematicas': 'Tem&aacute;ticas'}
 
+    # EL PLAN DE PENSIONES, SOLO SU PARTE DE BOLSA (19-12-2026): la renta variable de esta
+    # pestana es el bloque rv del Plan. Su ficha, al pulsarlo, sigue siendo la del plan entero.
+    parte_pp = consultas.REPARTO_PENSIONES.get('RENTA_VARIABLE', 0.0)
+    for d in datos:
+        if d['composicion'] == 'PENSIONES':
+            d['valor'] = (d['valor'] or 0.0) * parte_pp
+            d['valor_eur'] = (d['valor_eur'] or 0.0) * parte_pp
+            d['exposicion_detalle'] = f"Plan de pensiones &middot; {parte_pp * 100:.0f} % en bolsa"
+    datos.sort(key=lambda x: -(x['valor_eur'] or 0.0))
+
     # Peso de cada uno sobre el total de la lista (en EUR, para poder comparar
     # instrumentos en distintas divisas).
     total_lista = sum((d['valor_eur'] or 0.0) for d in datos)
@@ -1042,17 +1027,22 @@ def panel_renta_variable():
 
 
 def mostrar():
-    distribucion, total = consultas.distribucion_por_pilar()
+    # los bloques del Plan, con su regla y sin inmuebles (ver CLAVE_DE_BLOQUE arriba)
+    filas_plan, total = consultas.reparto_plan()
+    distribucion = [(CLAVE_DE_BLOQUE[b], v, p) for b, v, p in filas_plan]
 
     if 'pilar_sel' not in st.session_state:
+        st.session_state.pilar_sel = None
+    # una seleccion de antes del 19-12-2026 (INMOBILIARIO, NEGOCIOS) ya no tiene barra
+    if st.session_state.pilar_sel not in BLOQUE_DE_CLAVE:
         st.session_state.pilar_sel = None
     pilar_sel = st.session_state.pilar_sel
 
     por_clave = {d[0]: d for d in distribucion}
 
     # distribucion ya viene ordenada de mayor a menor valor (y por tanto %);
-    # los pilares sin ningun valor (0%) se anaden al final en el orden fijo,
-    # para que siempre se vean los 8 aunque esten vacios.
+    # los bloques sin ningun valor (0%) se anaden al final en el orden fijo,
+    # para que siempre se vean los 7 aunque esten vacios.
     pilares_ordenados = list(distribucion)
     for p in ORDEN:
         if p not in por_clave:
@@ -1116,7 +1106,7 @@ def mostrar():
                 f"<div style='width:{ancho}%;background:{color};border-radius:3px;height:5px;'>"
                 f"</div></div>"
                 f"<span style='color:{txt_color};font-size:12px;min-width:30px;"
-                f"text-align:right;font-weight:{fw};margin-left:4px;'>{porc:.0f}%</span>"
+                f"text-align:right;font-weight:{fw};margin-left:4px;'>{porc:.1f}%</span>"
                 f"</div>"
             )
             if fila_clicable(fila_html, key=f"pilar_{pilar}"):
@@ -1137,7 +1127,7 @@ def mostrar():
 
     if pilar_sel:
         color_sel = COLORES.get(pilar_sel, '#F0B90B')
-        detalle = consultas.detalle_pilar(pilar_sel)
+        detalle = consultas.detalle_bloque(BLOQUE_DE_CLAVE[pilar_sel])
         nombre_completo = NOMBRES_COMPLETOS.get(pilar_sel, pilar_sel)
 
         if pilar_sel == 'RENTA_VARIABLE':
@@ -1205,14 +1195,10 @@ def mostrar():
                 panel_materias_primas(detalle)
             elif pilar_sel == 'CRIPTOACTIVOS':
                 panel_criptoactivos(detalle)
-            elif pilar_sel == 'RENTA_FIJA':
+            elif pilar_sel in ('RENTA_FIJA', 'RF_LIGADOS'):
                 panel_renta_fija(detalle)
             elif pilar_sel == 'INVERSIONES_ALTERNATIVAS':
                 panel_inv_alternativas(detalle)
-            elif pilar_sel == 'INMOBILIARIO':
-                panel_inmobiliario(detalle)
-            elif pilar_sel == 'NEGOCIOS':
-                panel_negocios(detalle)
             elif pilar_sel == 'RENTA_VARIABLE':
                 panel_renta_variable()
 

@@ -563,9 +563,9 @@ def historico_patrimonio():
 
 
 # Que cuenta como inmueble: el pilar INMOBILIARIO, y como respaldo el tipo INMUEBLE cuando
-# el pilar falta en la base. Es EL MISMO criterio que la funcion bloque() de
-# scripts/exportar_plan.py, y ese script comprueba en cada ejecucion que las dos cuentas
-# coinciden al centimo, para que no puedan separarse en silencio.
+# el pilar falta en la base. Es EL MISMO criterio que bloque_plan(), mas abajo, y
+# scripts/exportar_plan.py comprueba en cada ejecucion que las dos cuentas coinciden al
+# centimo, para que no puedan separarse en silencio.
 SQL_INMUEBLES = ("SELECT id FROM activos WHERE activo=1 AND "
                  "(pilar='INMOBILIARIO' OR (COALESCE(pilar,'')='' AND tipo='INMUEBLE'))")
 
@@ -636,10 +636,8 @@ def distribucion_por_pilar(mirar_dentro=False):
     (REPARTO_PENSIONES) en vez de por su etiqueta. Lo usa la pestana Analisis, que es la que
     dice donde meter el dinero, y por eso necesita saber de que esta hecha la cartera.
 
-    Por defecto va a False y la pestana Distribucion no cambia: alli el detalle de cada pilar
-    lista los activos uno a uno, y un activo partido en cuatro no se puede listar en cuatro
-    sitios sin que el detalle deje de sumar el total. Son dos preguntas distintas a proposito:
-    Distribucion dice DONDE ESTA ETIQUETADO tu dinero y Analisis DE QUE ESTA HECHO.
+    La pestana Distribucion ya no la usa (19-12-2026): ensena los bloques del Plan, con
+    reparto_plan(), mas abajo. Hasta ese dia contaba por la etiqueta (mirar_dentro=False).
     """
     conn = conectar()
     c = conn.cursor()
@@ -737,6 +735,143 @@ CSV_BONOS = os.path.join(os.path.dirname(__file__), '..', '..', 'imports', 'clas
                          'bonos.csv')
 
 
+# ============================================================================
+# LOS BLOQUES DEL PLAN: UNA SOLA REGLA (19-12-2026)
+# ============================================================================
+# Jose, 19-12-2026: «quiero homogeneizarlos, KUBER debe mostrar lo mismo» que las hojas
+# REPARTO y PROXIMO EURO del Plan. Hasta ese dia la pestana Distribucion contaba por la
+# etiqueta de cada activo (el plan de pensiones entero en bolsa, los inmuebles dentro, la
+# renta fija de una pieza) y el Plan por lo que lleva dentro: 71 % de bolsa frente a 68,6 %.
+# Aqui vive la regla que pone cada activo en su bloque. La usan scripts/exportar_plan.py, de
+# donde sale el Plan, y la pestana Distribucion, asi que ya no pueden contar distinto:
+#   - fuera los inmuebles: no financian la jubilacion (decision suya de sep-2026);
+#   - el plan de pensiones, repartido por lo que lleva dentro (REPARTO_PENSIONES);
+#   - la renta fija ligada a la inflacion, aparte (columna «ligado» de bonos.csv).
+BLOQUES_PLAN = ('rv', 'link', 'rf', 'oro', 'liq', 'cripto', 'alt')
+
+# Respaldo por TIPO para los activos a los que les falta el pilar en la base de datos.
+# No es un parche para no mirar: exportar_plan.py sigue AVISANDO de cada uno, pero su dinero
+# no se pierde por el camino. Sin esto, el CVR de Walgreens (0,35 EUR, sin pilar) rompia la
+# comprobacion contra el cuadro de mando por 35 centimos.
+TIPO_A_BLOQUE = {"ACCION": "rv", "ETF": "rv", "CARTERA": "rv", "PENSIONES": "rv",
+                 "BONO": "rf", "CRIPTO": "cripto", "METAL": "oro",
+                 "CROWDLENDING": "alt", "INMUEBLE": "inmueble", "LIQUIDEZ": "liq"}
+
+# El plan de pensiones por bloque: REPARTO_PENSIONES, de pilar a bloque.
+_PILAR_A_BLOQUE_PP = {"RENTA_FIJA": "rf", "RENTA_VARIABLE": "rv",
+                      "INVERSIONES_ALTERNATIVAS": "alt", "LIQUIDEZ": "liq"}
+REPARTO_PENSIONES_BLOQUE = {_PILAR_A_BLOQUE_PP[k]: v for k, v in REPARTO_PENSIONES.items()}
+
+# Lo que en la columna «ligado» de bonos.csv quiere decir que si.
+LIGADO_SI = ('1', 'si', 'SI', 'true')
+
+
+def bloque_plan(tipo, pilar, isin, ligados):
+    """Devuelve (bloque, es_respaldo). es_respaldo=True si el pilar faltaba en la BD.
+    `ligados` es el conjunto de ISIN ligados a la inflacion (isines_ligados())."""
+    if tipo == "LIQUIDEZ":
+        return "liq", False
+    if pilar == "RENTA_VARIABLE":
+        return "rv", False
+    if pilar == "RENTA_FIJA":
+        return ("link" if (isin or "") in ligados else "rf"), False
+    if pilar == "MATERIAS_PRIMAS":
+        return "oro", False
+    if pilar == "CRIPTOACTIVOS":
+        return "cripto", False
+    if pilar == "INVERSIONES_ALTERNATIVAS":
+        return "alt", False
+    if pilar == "INMOBILIARIO":
+        return "inmueble", False
+    return TIPO_A_BLOQUE.get(tipo), True
+
+
+def ligados_de_bonos_csv():
+    """Los ISIN que bonos.csv marca como ligados a la inflacion, o None si no esta el fichero
+    (en el movil no esta)."""
+    import csv
+    try:
+        with open(CSV_BONOS, encoding='utf-8-sig', newline='') as f:
+            return {(r.get('isin') or '').strip() for r in csv.DictReader(f)
+                    if (r.get('ligado') or '').strip() in LIGADO_SI
+                    and (r.get('isin') or '').strip()}
+    except OSError:
+        return None
+
+
+def isines_ligados(c):
+    """Los ISIN ligados a la inflacion: los de bonos.csv. En el movil no hay bonos.csv y van en
+    la tabla bonos_ligados de la base cifrada, que mete scripts/construir_web_movil.py."""
+    s = ligados_de_bonos_csv()
+    if s is not None:
+        return s
+    try:
+        return {r[0] for r in c.execute("SELECT isin FROM bonos_ligados").fetchall()}
+    except sqlite3.Error:
+        return set()
+
+
+def reparto_plan():
+    """El patrimonio por bloques, con el criterio del Plan: lo que ensenan sus hojas REPARTO
+    y PROXIMO EURO. Devuelve (filas, total): filas = [(bloque, euros, %)] de mayor a menor,
+    con los siete bloques aunque alguno este a cero; total = el patrimonio del plan, sin los
+    inmuebles."""
+    conn = conectar()
+    c = conn.cursor()
+    ligados = isines_ligados(c)
+    val = dict.fromkeys(BLOQUES_PLAN, 0.0)
+    for activo_id, tipo, pilar, isin in c.execute(
+            "SELECT id, tipo, pilar, isin FROM activos WHERE activo=1").fetchall():
+        v = valor_actual_activo(c, activo_id)
+        if v is None:
+            continue
+        if tipo == 'PENSIONES':
+            for b, w in REPARTO_PENSIONES_BLOQUE.items():
+                val[b] += v * w
+            continue
+        b, _ = bloque_plan(tipo, pilar, isin, ligados)
+        if b in val:                # los inmuebles quedan fuera
+            val[b] += v
+    conn.close()
+    total = sum(val.values())
+    filas = [(b, v, v / total * 100 if total else 0.0)
+             for b, v in sorted(val.items(), key=lambda x: -x[1])]
+    return filas, total
+
+
+def detalle_bloque(bloque):
+    """Los activos de un bloque del Plan, con las mismas columnas que detalle_pilar(), de
+    mayor a menor valor. El plan de pensiones entra con su parte del bloque y el porcentaje en
+    el nombre («P.P. REPSOL MATERIALS · 61 %»), para que el detalle sume lo mismo que la barra."""
+    conn = conectar()
+    c = conn.cursor()
+    ligados = isines_ligados(c)
+    resultado = []
+    for row in c.execute("""
+            SELECT a.id, a.nombre, a.broker, a.divisa, a.composicion, a.sector,
+                   a.geografia, a.vehiculo, a.ticker, a.municipio, a.destino_inmueble,
+                   a.porcentaje_propiedad, a.tipo, a.pilar, a.isin
+            FROM activos a WHERE a.activo=1""").fetchall():
+        activo_id, tipo, pilar, isin = row[0], row[12], row[13], row[14]
+        parte = 1.0
+        if tipo == 'PENSIONES':
+            parte = REPARTO_PENSIONES_BLOQUE.get(bloque, 0.0)
+            if not parte:
+                continue
+        elif bloque_plan(tipo, pilar, isin, ligados)[0] != bloque:
+            continue
+        valor = valor_actual_activo(c, activo_id) or 0
+        cantidad = c.execute(
+            "SELECT SUM(cantidad_disponible) FROM lotes_fifo WHERE activo_id=?",
+            (activo_id,)).fetchone()[0] or 0
+        fila = list(row[1:12])
+        if parte < 1:
+            fila[0] = f"{fila[0]} \u00b7 {parte * 100:.0f} %"
+        resultado.append((*fila, activo_id, valor * parte, cantidad * parte))
+    conn.close()
+    return sorted(resultado, key=lambda x: -x[-2])
+
+
 def vencimientos_activos():
     """{activo_id: 'AAAA-MM-DD'} de los activos cuyo ISIN tiene vencimiento en bonos.csv."""
     import csv
@@ -770,6 +905,8 @@ def distribucion_rv_por_vehiculo():
         valor = valor_actual_activo(c, activo_id)
         if valor is None:
             continue
+        if tipo == 'PENSIONES':     # solo su parte de bolsa, como el bloque rv del Plan
+            valor *= REPARTO_PENSIONES.get('RENTA_VARIABLE', 0.0)
         por_vehiculo[clave] = por_vehiculo.get(clave, 0.0) + valor
     # El % de cada vehiculo es respecto al TOTAL del pilar Renta Variable (en EUR),
     # no respecto a todo el patrimonio.
