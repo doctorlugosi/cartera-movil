@@ -4,14 +4,8 @@ Renta Variable;;;;65;
 ;;Dividendos;;95;reparto por sector en objetivo_sectores.csv (por escenario)
 ;;Crecimiento;;5;"oportunidades; 7-8 empresas"
 ;Fondos globales;;;50;fondos indexados y ETF, por estrategia
-;;Desarrollados;;55;iShares Developed World Index Fund (IE) S Acc EUR · IE000ZYRH0Q7
+;;Desarrollados;;85;iShares Developed World Index Fund (IE) S Acc EUR · IE000ZYRH0Q7
 ;;Emergentes;;15;iShares Emerging Markets Index Fund (IE) S Acc EUR · IE000QAZP7L2
-;;Consumo básico;;8;Xtrackers MSCI World Consumer Staples 1C · IE00BM67HN09
-;;Energía;;7;iShares MSCI World Energy Sector · IE00BJ5JP105
-;;Inmobiliario;;6;iShares Developed Real Estate Index Fund (IE) S2 USD · IE0003IV3OJ8
-;;Materiales;;5;Xtrackers MSCI World Materials 1C · IE00BM67HS53
-;;Salud;;4;Xtrackers MSCI World Health Care 1C · IE00BM67HK77
-;;Temáticas;;0;fuera del objetivo
 ;Gestión activa;;;10;
 ;;Value;;;Bestinver
 ;;Roboadvisors;;;MyInvestor
